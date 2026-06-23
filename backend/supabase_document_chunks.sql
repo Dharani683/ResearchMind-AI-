@@ -1,0 +1,30 @@
+-- Migration: supabase_document_chunks.sql
+-- Create documents and document_chunks tables
+
+CREATE TABLE IF NOT EXISTS documents (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID REFERENCES users(id),
+    name TEXT NOT NULL,
+    file_path TEXT NOT NULL,
+    status TEXT DEFAULT 'pending',
+    pages_processed INTEGER DEFAULT 0,
+    chunks_created INTEGER DEFAULT 0,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS document_chunks (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    document_id UUID NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    page_number INTEGER NOT NULL,
+    chunk_index INTEGER NOT NULL,
+    chunk_text TEXT NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- Disable Row Level Security (RLS) for anonymous access via client APIs (Phase 2 server-side auth style)
+ALTER TABLE documents DISABLE ROW LEVEL SECURITY;
+ALTER TABLE document_chunks DISABLE ROW LEVEL SECURITY;
+
+GRANT ALL ON TABLE documents TO anon, authenticated, service_role;
+GRANT ALL ON TABLE document_chunks TO anon, authenticated, service_role;

@@ -1,42 +1,65 @@
-# Dependencies
-node_modules/
+# ─── Python ────────────────────────────────────────────────────────────────
 __pycache__/
 **/__pycache__/
 *.py[cod]
 *$py.class
 *.so
 .Python
+
+# ─── Virtual Environments ───────────────────────────────────────────────────
 env/
 venv/
 .venv/
 ENV/
 
-# Environment files
+# ─── Environment / Secrets ──────────────────────────────────────────────────
 .env
 .env.local
 .env.*.local
 
-# Build outputs
+# ─── Build outputs ──────────────────────────────────────────────────────────
 dist/
 build/
 *.egg-info/
 .eggs/
+frontend/dist/
 
-# IDE
+# ─── Node / Frontend ────────────────────────────────────────────────────────
+node_modules/
+
+# ─── Generated App Outputs ──────────────────────────────────────────────────
+backend/generated_outputs/
+generated_outputs/
+
+# ─── FAISS indexes & vector stores ──────────────────────────────────────────
+backend/faiss_indexes/*.index
+backend/faiss_indexes/*_metadata.json
+.faiss/
+
+# ─── Uploads ────────────────────────────────────────────────────────────────
+backend/uploads/
+uploads/
+
+# ─── Cache ──────────────────────────────────────────────────────────────────
+.cache/
+*.cache
+
+# ─── IDE ────────────────────────────────────────────────────────────────────
 .vscode/
 .idea/
 *.swp
 *.swo
 
-# OS-generated files
+# ─── OS-generated files ─────────────────────────────────────────────────────
 .DS_Store
 Thumbs.db
 Desktop.ini
 ehthumbs.db
 
-# Logs
+# ─── Logs ───────────────────────────────────────────────────────────────────
 *.log
 npm-debug.log*
 
-# Vite
-frontend/dist/
+# ─── Test files ─────────────────────────────────────────────────────────────
+test_document.pdf
+*.test.pdf
