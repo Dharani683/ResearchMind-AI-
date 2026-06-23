@@ -3,9 +3,11 @@
 
 CREATE TABLE IF NOT EXISTS documents (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID REFERENCES users(id),
-    name TEXT NOT NULL,
+    user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+    file_name TEXT NOT NULL,
     file_path TEXT NOT NULL,
+    file_size INTEGER,
+    content_type TEXT,
     status TEXT DEFAULT 'pending',
     pages_processed INTEGER DEFAULT 0,
     chunks_created INTEGER DEFAULT 0,

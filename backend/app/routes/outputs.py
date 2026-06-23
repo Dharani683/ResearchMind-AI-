@@ -19,6 +19,38 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/outputs", tags=["outputs"])
 
+def get_absolute_path(path: str) -> str:
+    if not path:
+        return ""
+    if os.path.isabs(path):
+        return path
+    from app.core.config import BACKEND_DIR
+    return os.path.join(str(BACKEND_DIR), path)
+
+def verify_document_ownership(document_ids: List[str], user_id: str):
+    supabase = get_supabase()
+    try:
+        res = (
+            supabase.table("documents")
+            .select("id")
+            .in_("id", document_ids)
+            .eq("user_id", user_id)
+            .execute()
+        )
+        if len(res.data or []) != len(document_ids):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Access denied. One or more documents do not belong to you or do not exist."
+            )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Failed to verify document ownership: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to verify document ownership."
+        )
+
 @router.post("/generate-ppt", response_model=OutputActionResponse)
 def generate_ppt(
     payload: GeneratePPTRequest,
@@ -33,6 +65,16 @@ def generate_ppt(
             detail="No documents selected."
         )
 
+    # Enforce slide count limits
+    if payload.slide_count < 1 or payload.slide_count > 20:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Slide count must be between 1 and 20."
+        )
+
+    # Verify ownership of all requested documents
+    verify_document_ownership(payload.document_ids, current_user["id"])
+
     try:
         # Call service to build ppt
         result = generate_ppt_file(
@@ -43,12 +85,13 @@ def generate_ppt(
         )
 
         supabase = get_supabase()
+        relative_path = f"generated_outputs/{result['file_name']}"
         db_res = supabase.table("generated_outputs").insert({
             "user_id": current_user["id"],
             "document_ids": payload.document_ids,
             "output_type": "ppt",
             "file_name": result["file_name"],
-            "file_path": result["file_path"]
+            "file_path": relative_path
         }).execute()
 
         output_id = db_res.data[0]["id"] if db_res.data else ""
@@ -89,6 +132,9 @@ def generate_report(
             detail="No documents selected."
         )
 
+    # Verify ownership of all requested documents
+    verify_document_ownership(payload.document_ids, current_user["id"])
+
     try:
         result = generate_report_file(
             document_ids=payload.document_ids,
@@ -98,12 +144,13 @@ def generate_report(
         )
 
         supabase = get_supabase()
+        relative_path = f"generated_outputs/{result['file_name']}"
         db_res = supabase.table("generated_outputs").insert({
             "user_id": current_user["id"],
             "document_ids": payload.document_ids,
             "output_type": fmt,
             "file_name": result["file_name"],
-            "file_path": result["file_path"]
+            "file_path": relative_path
         }).execute()
 
         output_id = db_res.data[0]["id"] if db_res.data else ""
@@ -178,14 +225,15 @@ def download_output_file(
             )
 
         file_path = record["file_path"]
-        if not os.path.exists(file_path):
+        abs_file_path = get_absolute_path(file_path) if file_path else ""
+        if not abs_file_path or not os.path.exists(abs_file_path):
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="File not found on disk."
             )
 
         return FileResponse(
-            path=file_path,
+            path=abs_file_path,
             filename=record["file_name"],
             media_type="application/octet-stream"
         )

@@ -30,6 +30,7 @@ def run_agent_execution(document_ids: List[str], query: str, user_id: str, task_
     
     # 2. Setup initial state
     initial_state = {
+        "user_id": user_id,
         "query": query,
         "document_ids": document_ids,
         "retrieved_chunks": [],

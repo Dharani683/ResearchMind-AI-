@@ -39,11 +39,14 @@ def register_exception_handlers(app):
 
     @app.exception_handler(Exception)
     def handle_global_exception(request: Request, exc: Exception):
+        import logging
+        logger = logging.getLogger("app.core.exceptions")
+        logger.exception("Unhandled global exception: %s", exc)
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content={
                 "success": False,
-                "message": str(exc) or "An unexpected error occurred.",
-                "error_code": "UNKNOWN_ERROR"
+                "message": "An unexpected error occurred. Please check server logs for details.",
+                "error_code": "INTERNAL_SERVER_ERROR"
             }
         )

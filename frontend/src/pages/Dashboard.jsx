@@ -118,9 +118,9 @@ function Dashboard() {
   const totalChunks = documents.reduce((acc, doc) => acc + (doc.chunks_created || 0), 0);
 
   const stats = [
-    { label: "Total Documents", value: String(totalDocuments), color: "text-primary-400" },
-    { label: "Total Pages Processed", value: String(totalPages), color: "text-accent-400" },
-    { label: "Total Chunks Created", value: String(totalChunks), color: "text-emerald-400" },
+    { label: "Total Documents", value: loading ? "..." : String(totalDocuments), color: "text-primary-400" },
+    { label: "Total Pages Processed", value: loading ? "..." : String(totalPages), color: "text-accent-400" },
+    { label: "Total Chunks Created", value: loading ? "..." : String(totalChunks), color: "text-emerald-400" },
   ];
 
   return (

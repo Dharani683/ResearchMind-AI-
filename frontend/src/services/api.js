@@ -33,6 +33,12 @@ async function request(endpoint, options = {}) {
   });
 
   if (!response.ok) {
+    if (response.status === 401) {
+      clearToken();
+      if (window.location.pathname !== "/login" && window.location.pathname !== "/register") {
+        window.location.href = "/login";
+      }
+    }
     const errorData = await response.json().catch(() => ({}));
     const message =
       typeof errorData.detail === "string"

@@ -133,7 +133,7 @@ Supervisor Agent
 
 3.  Install dependencies:
     ```bash
-    pip install -r requirements.txt
+    python -m pip install -r requirements.txt
     ```
 
 4.  Create a `.env` file in the `backend/` directory:
@@ -147,15 +147,17 @@ Supervisor Agent
     GEMINI_API_KEY=your-google-gemini-api-key
     ```
 
-5.  Initialize database tables by running the following SQL scripts in your Supabase SQL Editor **in order**:
-    - `backend/supabase_schema.sql`
-    - `backend/supabase_document_chunks.sql`
-    - `backend/supabase_answer_citations.sql`
-    - `backend/supabase_research_phase8.sql`
-    - `backend/supabase_multi_doc_phase9.sql`
-    - `backend/supabase_outputs_phase10.sql`
-    - `backend/supabase_agents_phase11.sql`
-    - `backend/supabase_production_phase12.sql`
+5.  Initialize database tables by running the SQL scripts in your Supabase SQL Editor.
+    *   **Unified Master Schema (Recommended):** Run the script `backend/supabase_schema.sql`. This consolidates all 11 tables, constraints, references, cascading deletions, and security grants in one execution.
+    *   **Phase-wise Migrations:** Run the individual scripts in the following chronological order:
+        1. `backend/supabase_schema.sql` (Base tables: users, documents, document_chunks, chat_history)
+        2. `backend/supabase_document_chunks.sql` (Documents field mapping)
+        3. `backend/supabase_answer_citations.sql` (Citations schema)
+        4. `backend/supabase_research_phase8.sql` (Reports & Notes tables)
+        5. `backend/supabase_multi_doc_phase9.sql` (Multi-document session logging)
+        6. `backend/supabase_outputs_phase10.sql` (PPT/PDF output references)
+        7. `backend/supabase_agents_phase11.sql` (LangGraph agent runs)
+        8. `backend/supabase_production_phase12.sql` (Analytics activity logging)
 
 6.  Run the backend server:
     ```bash
@@ -209,11 +211,11 @@ Supervisor Agent
 
 ### Documents & Indexing
 *   `GET /documents` — List user documents
-*   `POST /documents/upload` — Upload PDF document
+*   `POST /documents/upload` — Upload PDF document (strict headers check, size limit 20MB)
 *   `GET /documents/{id}` — Get document details
 *   `PATCH /documents/{id}/rename` — Rename document
 *   `POST /documents/{id}/index` — Build FAISS vector index
-*   `POST /documents/{id}/reindex` — Force re-index
+*   `POST /documents/{id}/reindex` — Force re-index (safely deletes old chunks and metadata)
 *   `DELETE /documents/{id}` — Delete document and all indexed chunks
 *   `GET /documents/{id}/download` — Download original uploaded PDF
 
@@ -224,7 +226,7 @@ Supervisor Agent
 *   `POST /documents/{id}/interview-questions` — Generate interview questions
 *   `GET /documents/{id}/research-history` — Get past reports and notes
 
-### Multi-Document Analysis
+### Multi-Document Analysis (Max 5 documents)
 *   `POST /documents/multi-search` — Semantic search across multiple documents
 *   `POST /documents/multi-ask` — RAG Q&A across multiple documents
 *   `POST /documents/compare` — Compare multiple documents
@@ -238,10 +240,57 @@ Supervisor Agent
 *   `POST /agents/research` — Trigger LangGraph Agent workflow
 
 ### Generated Outputs
-*   `POST /outputs/generate-ppt` — Compile PPTX slides
+*   `POST /outputs/generate-ppt` — Compile PPTX slides (Max 20 slides)
 *   `POST /outputs/generate-report` — Compile PDF/DOCX report
 *   `GET /outputs` — List generated outputs
 *   `GET /outputs/{id}/download` — Download PPT/Report
+
+---
+
+## ⚠️ Database Security & RLS Warning
+
+By default, SQL schema files are set to **disable Row Level Security (RLS)** to simplify local setup and testing.
+> [!WARNING]
+> **DO NOT USE RLS-DISABLED MODE IN PRODUCTION.**
+> Prior to deploying your database to a production instance, enable RLS on all tables and create secure policies matching your access levels. See the security comments and policy templates provided at the bottom of `backend/supabase_schema.sql` for setup guidance.
+
+---
+
+## 📋 Manual Testing Checklist
+
+Use this checklist to verify the system stability:
+- [ ] **Auth:** Register an account, log in, verify JWT authentication, and access user routing.
+- [ ] **Upload:** Upload a valid PDF file. Verify that empty files, files >20MB, and non-PDF extensions are rejected.
+- [ ] **Processing & Chunking:** Verify text extraction metrics display correctly. Check that re-processing deletes old chunks safely.
+- [ ] **FAISS Indexing:** Index a document and check that local index files (`.index` and `_metadata.json`) are created in `backend/faiss_indexes/`.
+- [ ] **RAG Q&A:** Query a document and verify citations highlight accurate page numbers.
+- [ ] **Reports & Notes:** Generate AI research reports, study notes, and interview prep questions. Verify structured JSON output parsing.
+- [ ] **Multi-Document:** Select up to 5 documents, perform cross-document ask and comparison. Recheck with >5 documents to verify rejection.
+- [ ] **Export:** Compile and download presentation slides (PPTX) and documents (PDF/DOCX). Verify slide count limits.
+- [ ] **LangGraph Agents:** Run agent workflows and verify the timeline trace steps.
+- [ ] **Analytics:** View dashboard stats and check activity logs update dynamically.
+- [ ] **Token Expiry:** Verify that expired token triggers automatic redirect to login.
+
+---
+
+## 📊 Phase-wise Feature List
+
+The platform includes the following completed features:
+
+| Phase | Feature | Description |
+|---|---|---|
+| **Phase 1** | User Authentication | Supabase tables, secure hashing, JWT registration & login |
+| **Phase 2** | PDF Upload | FastAPI multipart upload to local directory with status monitoring |
+| **Phase 3** | Text Extraction | PyMuPDF text parsing page-by-page |
+| **Phase 4** | Chunking | LangChain character splitting by page |
+| **Phase 5** | FAISS Indexing | SentenceTransformers local vector store |
+| **Phase 6** | RAG Q&A | Contextual question answering via Gemini API |
+| **Phase 7** | Citations | Exact page-number and chunk relevance mapping |
+| **Phase 8** | Research Reports & Notes | Auto-generated technical reports, study notes, and interview prep questions |
+| **Phase 9** | Multi-Document Analysis | Cross-document search, comparative synthesis, and summary reports |
+| **Phase 10** | Generated Outputs | PPTX presentation, PDF/DOCX report builders and downloads |
+| **Phase 11** | LangGraph Agents | Graph state machine coordinating supervisor and helper nodes |
+| **Phase 12** | Production Stabilization | Analytics dashboard, activity timeline, security cleaning, relative pathing, validation, error handlers |
 
 ---
 

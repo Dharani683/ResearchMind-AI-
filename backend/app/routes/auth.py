@@ -68,8 +68,6 @@ def register(user: UserRegister):
             )
 
         logger.info("received email: %s", user.email)
-        logger.info("password length: %d", len(user.password))
-        logger.info("password byte length: %d", len(user.password.encode("utf-8")))
         logger.info("hashing started")
         hashed_password = hash_password(user.password)
         logger.info("hashing completed")

@@ -14,6 +14,8 @@ def verify_and_get_documents(document_ids: List[str], user_id: str) -> Dict[str,
     """
     if not document_ids or len(document_ids) < 2:
         raise ValueError("At least 2 documents must be selected.")
+    if len(document_ids) > 5:
+        raise ValueError("A maximum of 5 documents can be selected for multi-document operations.")
 
     supabase = get_supabase()
     try:

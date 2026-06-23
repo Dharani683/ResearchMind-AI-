@@ -1,6 +1,7 @@
 from typing import TypedDict, List, Dict, Any
 
 class ResearchState(TypedDict):
+    user_id: str
     query: str
     document_ids: List[str]
     retrieved_chunks: List[Dict[str, Any]]

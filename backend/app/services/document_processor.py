@@ -35,6 +35,12 @@ def process_document(document_id: str, file_path: str) -> dict:
         # 3. Store chunks in database
         logger.info("Saving %d chunks for document %s to database", chunks_created, document_id)
         if chunks:
+            # Reprocessing safety: Delete old chunks for this document first
+            try:
+                supabase.table("document_chunks").delete().eq("document_id", document_id).execute()
+            except Exception as del_exc:
+                logger.warning("Failed to delete old chunks for document %s: %s", document_id, del_exc)
+
             # Batch insertion to avoid postgrest request payload limit
             batch_size = 100
             for offset in range(0, len(chunks), batch_size):

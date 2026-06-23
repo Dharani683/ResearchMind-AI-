@@ -50,6 +50,14 @@ router = APIRouter(prefix="/documents", tags=["documents"])
 
 UPLOAD_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "uploads")
 
+def get_absolute_path(path: str) -> str:
+    if not path:
+        return ""
+    if os.path.isabs(path):
+        return path
+    from app.core.config import BACKEND_DIR
+    return os.path.join(str(BACKEND_DIR), path)
+
 @router.post("/upload", response_model=DocumentUploadSummary, status_code=status.HTTP_201_CREATED)
 def upload_document(
     file: UploadFile = File(...),
@@ -57,32 +65,59 @@ def upload_document(
 ):
     logger.info("Upload PDF initiated by user %s: %s", current_user["email"], file.filename)
     
-    # 1. Validate file extension and content type
-    is_valid_ext = file.filename.lower().endswith(".pdf")
-    is_valid_type = file.content_type == "application/pdf"
-    
-    if not (is_valid_ext or is_valid_type):
+    # 1. Validate file extension strictly
+    if not file.filename.lower().endswith(".pdf"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid file format. Only PDF documents are allowed."
         )
 
-    # 2. Automatically create uploads directory if missing
+    # 2. Validate content type strictly
+    allowed_types = [
+        "application/pdf",
+        "application/x-pdf",
+        "application/acrobat",
+        "applications/vnd.pdf",
+        "text/pdf",
+        "text/x-pdf"
+    ]
+    if file.content_type not in allowed_types:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid content type. Only PDF documents are allowed."
+        )
+
+    # 3. Automatically create uploads directory if missing
     os.makedirs(UPLOAD_DIR, exist_ok=True)
 
     document_id = str(uuid.uuid4())
     file_path = os.path.join(UPLOAD_DIR, f"{document_id}.pdf")
 
-    # 3. Save uploaded PDF into local uploads directory
+    # 4. Save and validate PDF on disk (size, %PDF header validation)
     try:
         file.file.seek(0)
         content = file.file.read()
         file_size = len(content)
-        if not content:
+        
+        # Verify file not empty
+        if file_size == 0:
             raise ValueError("Uploaded file is empty.")
+            
+        # Verify PDF header
+        if len(content) < 4 or content[:4] != b"%PDF":
+            raise ValueError("Invalid PDF structure. File must start with %PDF header.")
+
+        # Verify max file size (20MB)
+        if file_size > 20 * 1024 * 1024:
+            raise ValueError(f"File size exceeds the 20MB limit. Uploaded file is {file_size / (1024*1024):.2f}MB.")
             
         with open(file_path, "wb") as buffer:
             buffer.write(content)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc)
+        )
     except Exception as exc:
         logger.error("Failed to write uploaded PDF file to disk: %s", exc)
         raise HTTPException(
@@ -90,14 +125,15 @@ def upload_document(
             detail="Failed to save uploaded file."
         ) from exc
 
-    # 4. Store document metadata in Supabase documents table
+    # 5. Store document metadata in Supabase documents table using relative path
     supabase = get_supabase()
+    relative_path = f"uploads/{document_id}.pdf"
     try:
         doc_data = {
             "id": document_id,
             "user_id": current_user["id"],
             "file_name": file.filename,
-            "file_path": file_path,
+            "file_path": relative_path,
             "file_size": file_size,
             "content_type": file.content_type or "application/pdf",
             "status": "pending",
@@ -130,7 +166,7 @@ def upload_document(
                 detail="Failed to register document metadata in database."
             ) from exc
 
-    # 5. Run the processing pipeline (extraction + chunking)
+    # 6. Run the processing pipeline (extraction + chunking)
     try:
         summary = process_document(document_id, file_path)
         log_activity(current_user["id"], "upload", {"file_name": file.filename, "document_id": document_id})
@@ -675,6 +711,30 @@ def create_research_report(
     """
     Generate an Executive Summary, Key Findings, and Technical Insights.
     """
+    # Verify ownership of document
+    supabase = get_supabase()
+    try:
+        doc_check = (
+            supabase.table("documents")
+            .select("id")
+            .eq("id", document_id)
+            .eq("user_id", current_user["id"])
+            .execute()
+        )
+        if not doc_check.data:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Document not found or access denied."
+            )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Error verifying document ownership for %s: %s", document_id, exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Error verifying document access."
+        ) from exc
+
     # Check index status
     index_exists, metadata_exists = check_index_status(document_id)
     if not (index_exists and metadata_exists):
@@ -700,6 +760,30 @@ def create_study_notes(
     """
     Generate Quick Notes, Detailed Notes, and Revision Notes.
     """
+    # Verify ownership of document
+    supabase = get_supabase()
+    try:
+        doc_check = (
+            supabase.table("documents")
+            .select("id")
+            .eq("id", document_id)
+            .eq("user_id", current_user["id"])
+            .execute()
+        )
+        if not doc_check.data:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Document not found or access denied."
+            )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Error verifying document ownership for %s: %s", document_id, exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Error verifying document access."
+        ) from exc
+
     # Check index status
     index_exists, metadata_exists = check_index_status(document_id)
     if not (index_exists and metadata_exists):
@@ -725,6 +809,30 @@ def create_interview_questions(
     """
     Generate Beginner, Intermediate, and Advanced questions.
     """
+    # Verify ownership of document
+    supabase = get_supabase()
+    try:
+        doc_check = (
+            supabase.table("documents")
+            .select("id")
+            .eq("id", document_id)
+            .eq("user_id", current_user["id"])
+            .execute()
+        )
+        if not doc_check.data:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Document not found or access denied."
+            )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Error verifying document ownership for %s: %s", document_id, exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Error verifying document access."
+        ) from exc
+
     # Check index status
     index_exists, metadata_exists = check_index_status(document_id)
     if not (index_exists and metadata_exists):
@@ -751,6 +859,29 @@ def get_research_history(
     Return previously generated reports and notes for the document.
     """
     supabase = get_supabase()
+    # Verify ownership of document
+    try:
+        doc_check = (
+            supabase.table("documents")
+            .select("id")
+            .eq("id", document_id)
+            .eq("user_id", current_user["id"])
+            .execute()
+        )
+        if not doc_check.data:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Document not found or access denied."
+            )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Error verifying document ownership for %s: %s", document_id, exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Error verifying document access."
+        ) from exc
+
     try:
         reports_res = (
             supabase.table("research_reports")
@@ -886,11 +1017,13 @@ def delete_document(
         
         # Delete original PDF from disk
         file_path = doc.get("file_path")
-        if file_path and os.path.exists(file_path):
-            try:
-                os.remove(file_path)
-            except Exception as e:
-                logger.error("Failed to delete original PDF file: %s", e)
+        if file_path:
+            abs_file_path = get_absolute_path(file_path)
+            if os.path.exists(abs_file_path):
+                try:
+                    os.remove(abs_file_path)
+                except Exception as e:
+                    logger.error("Failed to delete original PDF file: %s", e)
 
         # Delete FAISS index files
         from app.services.faiss_service import FAISS_DIR
@@ -1022,7 +1155,8 @@ def download_original_pdf(
         doc = doc_res.data[0]
         
         file_path = doc.get("file_path")
-        if not file_path or not os.path.exists(file_path):
+        abs_file_path = get_absolute_path(file_path) if file_path else ""
+        if not abs_file_path or not os.path.exists(abs_file_path):
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="PDF file not found on disk."
@@ -1030,7 +1164,7 @@ def download_original_pdf(
 
         from fastapi.responses import FileResponse
         return FileResponse(
-            path=file_path,
+            path=abs_file_path,
             filename=doc["file_name"],
             media_type="application/pdf"
         )

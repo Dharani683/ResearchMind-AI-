@@ -22,6 +22,23 @@ def generate_research_report(document_id: str, user_id: str) -> dict:
     logger.info("Generating research report for document %s", document_id)
     supabase = get_supabase()
 
+    # Verify ownership
+    try:
+        doc_check = (
+            supabase.table("documents")
+            .select("id")
+            .eq("id", document_id)
+            .eq("user_id", user_id)
+            .execute()
+        )
+        if not doc_check.data:
+            raise ValueError("Document not found or access denied.")
+    except ValueError:
+        raise
+    except Exception as exc:
+        logger.error("Failed to verify document ownership: %s", exc)
+        raise ValueError("Database validation error.") from exc
+
     # 1. Fetch document chunks
     try:
         chunks_res = (
